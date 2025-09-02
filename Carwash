@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>Car Wash Booking</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-analytics-compat.js"></script>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyCGMTMkSDUVy_qwyDC9gZD9iqSMuAXcE-Q",
+  authDomain: "car-wash-1d17c.firebaseapp.com",
+  projectId: "car-wash-1d17c",
+  storageBucket: "car-wash-1d17c.firebasestorage.app",
+  messagingSenderId: "1084001452003",
+  appId: "1:1084001452003:web:dabf01c56d90c24638ead6",
+  measurementId: "G-NCQV73PGRZ"
+};
+
+firebase.initializeApp(firebaseConfig);
+firebase.analytics();
+const db = firebase.firestore();
+
+function showPage(id){
+  document.querySelectorAll('.page').forEach(p=>p.style.display='none');
+  document.getElementById(id).style.display='block';
+}
+
+// تحويل أي أرقام عربية للإنجليزية وإضافة 2 في البداية
+function formatPhoneNumber(phone){
+  if(!phone) return '';
+  const arabicNumbers = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
+  let number = phone.split('').map(ch => {
+    const index = arabicNumbers.indexOf(ch);
+    return index > -1 ? index.toString() : ch;
+  }).join('');
+  number = number.replace(/\D/g, '');
+  if(!number.startsWith("2")) number = "2" + number;
+  return number;
+}
+
+async function saveBooking(){
+  const name = document.getElementById('name').value.trim();
+  const address = document.getElementById('address').value.trim();
+  const phone = document.getElementById('phone').value.trim();
+  const service = document.getElementById('service').value;
+  const datetime = document.getElementById('datetime').value;
+
+  if(!name || !address || !phone || !service || !datetime){
+    alert('من فضلك اكمل جميع الحقول');
+    return;
+  }
+
+  try {
+    const formattedPhone = formatPhoneNumber(phone);
+
+    await db.collection("bookings").add({
+      name, 
+      address, 
+      phone: formattedPhone,
+      service, 
+      datetime,
+      created_at: firebase.firestore.FieldValue.serverTimestamp()
+    });
+
+    alert('تم تسجيل الحجز بنجاح!');
+
+    const message = encodeURIComponent(
+      `مرحباً ${name}، تم تأكيد حجزك في Car Wash.\n\n`+
+      `العنوان: ${address}\n`+
+      `رقم الموبايل: ${formattedPhone}\n`+
+      `نوع الغسيل: ${service}\n`+
+      `التاريخ والوقت: ${datetime}\n\nشكراً لاستخدامك خدمتنا!`
+    );
+    window.open(`https://wa.me/${formattedPhone}?text=${message}`,'_blank');
+
+    document.getElementById('name').value='';
+    document.getElementById('address').value='';
+    document.getElementById('phone').value='';
+    document.getElementById('service').value='';
+    document.getElementById('datetime').value='';
+  } catch(error){
+    console.error(error);
+    alert('حصل خطأ، حاول مرة أخرى');
+  }
+}
+
+async function loadBookings(){
+  const tbody = document.querySelector('#bookings-table tbody');
+  tbody.innerHTML='';
+  try{
+    const snapshot = await db.collection("bookings").orderBy("created_at","desc").get();
+    snapshot.forEach(doc=>{
+      const b = doc.data();
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${doc.id}</td>
+        <td>${b.name}</td>
+        <td>${b.address}</td>
+        <td>${b.phone}</td>
+        <td>${b.service}</td>
+        <td>${b.datetime}</td>
+        <td>
+          <button onclick="sendWhatsApp('${b.phone}','${b.name}','${b.address}','${b.service}','${b.datetime}')">WhatsApp</button>
+          <button onclick="deleteBooking('${doc.id}')" style="background:#ff4d4d; color:white; margin-left:5px;">حذف</button>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+  } catch(err){ console.error(err); }
+}
+
+function sendWhatsApp(phone, name, address, service, datetime){
+  const message = encodeURIComponent(
+    `مرحباً ${name}، تم تأكيد حجزك في Car Wash.\n\n`+
+    `العنوان: ${address}\n`+
+    `نوع الغسيل: ${service}\n`+
+    `التاريخ والوقت: ${datetime}\n\nشكراً لاستخدامك خدمتنا!`
+  );
+  window.open(`https://wa.me/${phone}?text=${message}`,'_blank');
+}
+
+// حذف الحجز من Firestore
+async function deleteBooking(id){
+  if(confirm('هل أنت متأكد أنك تريد حذف هذا الحجز؟')){
+    try{
+      await db.collection("bookings").doc(id).delete();
+      alert('تم حذف الحجز بنجاح');
+      loadBookings(); 
+    } catch(err){
+      console.error(err);
+      alert('حدث خطأ أثناء الحذف');
+    }
+  }
+}
+
+function openAdmin(){
+  const pwd = prompt('ادخل كلمة المرور');
+  if(pwd==='mohabashraf123'){
+    loadBookings();
+    showPage('admin-page');
+  } else if(pwd!==null){
+    alert('كلمة المرور غير صحيحة');
+  }
+}
+</script>
+
+<style>
+body { font-family:'Roboto',sans-serif; margin:0; color:#333; text-align:center; }
+.page { display:none; padding:40px; min-height:100vh; background: rgba(255,255,255,0.85); backdrop-filter: blur(5px);}
+h1 { font-size:48px; color:#007bff; margin:20px 0; }
+h2 { font-size:28px; margin:10px 0; color:#ff7f50; }
+button { padding:8px 12px; margin:2px; border:none; border-radius:12px; cursor:pointer; font-size:14px; font-weight:600; transition: all 0.3s ease;}
+button:hover { transform: scale(1.05); opacity:0.95; }
+.btn-primary { background: linear-gradient(45deg,#007bff,#00d4ff); color:white;}
+.btn-primary:hover { background: linear-gradient(45deg,#00d4ff,#007bff);}
+.btn-secondary { background: linear-gradient(45deg,#ff7f50,#ffb347); color:white;}
+.btn-secondary:hover { background: linear-gradient(45deg,#ffb347,#ff7f50);}
+.top-right { position:absolute; top:20px; right:20px; }
+.container { max-width:500px; margin:auto; background:white; padding:25px; border-radius:16px; box-shadow:0 8px 30px rgba(0,0,0,0.4); }
+input, select { width:100%; padding:12px 10px; margin:10px 0; border-radius:8px; border:1px solid #ccc; font-size:16px; }
+input[type="datetime-local"] { padding:10px; font-size:16px; border-radius:8px; border:1px solid #ccc; width:100%; margin:10px 0;}
+table { border-collapse:collapse; width:100%; margin-top:15px; }
+th, td { border:1px solid #ddd; padding:10px; text-align:center; }
+th { background:#007bff; color:white; }
+#welcome-page { background:url('https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=1350&q=80') no-repeat center center fixed; background-size: cover;}
+#register-page { background:url('https://images.unsplash.com/photo-1563729784471-cc07d3f72f86?auto=format&fit=crop&w=1350&q=80') no-repeat center center fixed; background-size: cover;}
+#admin-page { background:url('https://images.unsplash.com/photo-1611262587961-df0f0f4a03d7?auto=format&fit=crop&w=1350&q=80') no-repeat center center fixed; background-size: cover;}
+</style>
+</head>
+<body>
+
+<!-- الصفحة الرئيسية -->
+<div id="welcome-page" class="page" style="display:block;">
+  <div class="top-right">
+    <button class="btn-secondary" onclick="openAdmin()">Admin</button>
+  </div>
+  <h1>Welcome</h1>
+  <h2>Car Wash</h2>
+  <button class="btn-primary" onclick="showPage('register-page')">احجز الآن</button>
+  
+  <!-- زر WhatsApp مباشر -->
+  <div style="margin-top:20px;">
+    <p style="font-size:16px; color:#333;">أو احجز عن طريق الواتساب</p>
+    <button class="btn-secondary" onclick="window.open('https://wa.me/201022801058','_blank')">
+      WhatsApp
+    </button>
+  </div>
+</div>
+
+<!-- صفحة تسجيل الحجز -->
+<div id="register-page" class="page">
+  <div class="container">
+    <h2>تسجيل الحجز</h2>
+    <input id="name" placeholder="الاسم">
+    <input id="address" placeholder="العنوان">
+    <input id="phone" type="tel" pattern="[0-9]*" inputmode="numeric" placeholder="رقم الموبايل">
+    <select id="service">
+      <option value="">اختر نوع الغسيل</option>
+      <option value="خارجي فقط">خارجي فقط</option>
+      <option value="داخلي وخارجي">داخلي وخارجي</option>
+      <option value="كيماوي">كيماوي</option>
+    </select>
+    <label>التاريخ والوقت المناسب:</label>
+    <input type="datetime-local" id="datetime">
+    <button class="btn-primary" onclick="saveBooking()">تسجيل</button>
+    <button class="btn-secondary" onclick="showPage('welcome-page')">رجوع</button>
+  </div>
+</div>
+
+<!-- صفحة Admin -->
+<div id="admin-page" class="page">
+  <div class="container">
+    <h2>لوحة التحكم</h2>
+    <table id="bookings-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>الاسم</th>
+          <th>العنوان</th>
+          <th>رقم الموبايل</th>
+          <th>نوع الغسيل</th>
+          <th>التاريخ والوقت</th>
+          <th>WhatsApp / حذف</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <button class="btn-primary" onclick="loadBookings()">تحديث</button>
+    <button class="btn-secondary" onclick="showPage('welcome-page')">رجوع</button>
+  </div>
+</div>
+
+</body>
+</html>
